@@ -12,10 +12,12 @@ jobs:
 
       - name: Unzip and inspect project
         run: |
+          echo "--- Repository root files ---"
+          ls -la
           mkdir -p app_source
-          find . -maxdepth 2 -name "*.zip" -exec unzip -q "{}" -d app_source \;
+          find . -maxdepth 3 -iname "*.zip" -exec unzip -o -q "{}" -d app_source \;
           echo "--- Extracted files ---"
-          find app_source -maxdepth 3
+          find app_source -maxdepth 4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -24,7 +26,7 @@ jobs:
 
       - name: Build web assets
         run: |
-          PKG_FILE=$(find app_source -name "package.json" | head -n 1)
+          PKG_FILE=$(find app_source -iname "package.json" | head -n 1)
           if [ -n "$PKG_FILE" ]; then
             APP_DIR=$(dirname "$PKG_FILE")
             echo "APP_DIR=$APP_DIR" >> $GITHUB_ENV
@@ -35,13 +37,21 @@ jobs:
             elif [ -d "build" ]; then echo "WEB_DIR=build" >> $GITHUB_ENV;
             else echo "WEB_DIR=." >> $GITHUB_ENV; fi
           else
-            HTML_FILE=$(find app_source -name "index.html" | head -n 1)
+            HTML_FILE=$(find app_source . -not -path "./.git/*" -iname "*.html" | head -n 1)
+            if [ -z "$HTML_FILE" ]; then
+              echo "ERROR: No index.html or package.json found anywhere!"
+              exit 1
+            fi
             APP_DIR=$(dirname "$HTML_FILE")
             echo "APP_DIR=$APP_DIR" >> $GITHUB_ENV
             echo "WEB_DIR=www" >> $GITHUB_ENV
             cd "$APP_DIR"
             mkdir -p www
-            cp -r * www/ 2>/dev/null || true
+            find . -maxdepth 1 ! -name "www" ! -name "." -exec cp -r {} www/ \;
+            if [ ! -f "www/index.html" ]; then
+              FIRST_HTML=$(find www -maxdepth 1 -iname "*.html" | head -n 1)
+              cp "$FIRST_HTML" www/index.html
+            fi
             npm init -y
           fi
 
