@@ -10,31 +10,46 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Unzip project file
+      - name: Unzip and inspect project
         run: |
           mkdir -p app_source
-          unzip -q "*.zip" -d app_source
+          find . -maxdepth 2 -name "*.zip" -exec unzip -q "{}" -d app_source \;
+          echo "--- Extracted files ---"
+          find app_source -maxdepth 3
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
-      - name: Install dependencies & build web app
+      - name: Build web assets
         run: |
-          PKG_DIR=$(dirname "$(find app_source -name "package.json" | head -n 1)")
-          echo "APP_DIR=$PKG_DIR" >> $GITHUB_ENV
-          cd "$PKG_DIR"
-          npm install
-          npm run build
+          PKG_FILE=$(find app_source -name "package.json" | head -n 1)
+          if [ -n "$PKG_FILE" ]; then
+            APP_DIR=$(dirname "$PKG_FILE")
+            echo "APP_DIR=$APP_DIR" >> $GITHUB_ENV
+            cd "$APP_DIR"
+            npm install
+            npm run build
+            if [ -d "dist" ]; then echo "WEB_DIR=dist" >> $GITHUB_ENV;
+            elif [ -d "build" ]; then echo "WEB_DIR=build" >> $GITHUB_ENV;
+            else echo "WEB_DIR=." >> $GITHUB_ENV; fi
+          else
+            HTML_FILE=$(find app_source -name "index.html" | head -n 1)
+            APP_DIR=$(dirname "$HTML_FILE")
+            echo "APP_DIR=$APP_DIR" >> $GITHUB_ENV
+            echo "WEB_DIR=www" >> $GITHUB_ENV
+            cd "$APP_DIR"
+            mkdir -p www
+            cp -r * www/ 2>/dev/null || true
+            npm init -y
+          fi
 
       - name: Setup Capacitor & Android
         run: |
           cd "$APP_DIR"
-          BUILD_DIR="dist"
-          if [ -d "build" ]; then BUILD_DIR="build"; fi
           npm install @capacitor/core @capacitor/cli @capacitor/android
-          npx cap init "Gurprasad Sales" "com.gurprasad.sales" --web-dir="$BUILD_DIR"
+          npx cap init "Gurprasad Sales" "com.gurprasad.sales" --web-dir="$WEB_DIR"
           npx cap add android
           npx cap sync android
 
@@ -55,4 +70,3 @@ jobs:
         with:
           name: app-debug
           path: ${{ env.APP_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
-
