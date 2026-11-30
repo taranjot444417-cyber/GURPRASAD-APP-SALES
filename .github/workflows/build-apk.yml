@@ -10,58 +10,10 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Unzip and inspect project
+      - name: Unzip Android project
         run: |
-          echo "--- Repository root files ---"
-          ls -la
-          mkdir -p app_source
-          find . -maxdepth 3 -iname "*.zip" -exec unzip -o -q "{}" -d app_source \;
-          echo "--- Extracted files ---"
-          find app_source -maxdepth 4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Build web assets
-        run: |
-          PKG_FILE=$(find app_source -iname "package.json" | head -n 1)
-          if [ -n "$PKG_FILE" ]; then
-            APP_DIR=$(dirname "$PKG_FILE")
-            echo "APP_DIR=$APP_DIR" >> $GITHUB_ENV
-            cd "$APP_DIR"
-            npm install
-            npm run build
-            if [ -d "dist" ]; then echo "WEB_DIR=dist" >> $GITHUB_ENV;
-            elif [ -d "build" ]; then echo "WEB_DIR=build" >> $GITHUB_ENV;
-            else echo "WEB_DIR=." >> $GITHUB_ENV; fi
-          else
-            HTML_FILE=$(find app_source . -not -path "./.git/*" -iname "*.html" | head -n 1)
-            if [ -z "$HTML_FILE" ]; then
-              echo "ERROR: No index.html or package.json found anywhere!"
-              exit 1
-            fi
-            APP_DIR=$(dirname "$HTML_FILE")
-            echo "APP_DIR=$APP_DIR" >> $GITHUB_ENV
-            echo "WEB_DIR=www" >> $GITHUB_ENV
-            cd "$APP_DIR"
-            mkdir -p www
-            find . -maxdepth 1 ! -name "www" ! -name "." -exec cp -r {} www/ \;
-            if [ ! -f "www/index.html" ]; then
-              FIRST_HTML=$(find www -maxdepth 1 -iname "*.html" | head -n 1)
-              cp "$FIRST_HTML" www/index.html
-            fi
-            npm init -y
-          fi
-
-      - name: Setup Capacitor & Android
-        run: |
-          cd "$APP_DIR"
-          npm install @capacitor/core @capacitor/cli @capacitor/android
-          npx cap init "Gurprasad Sales" "com.gurprasad.sales" --web-dir="$WEB_DIR"
-          npx cap add android
-          npx cap sync android
+          mkdir -p android_project
+          find . -maxdepth 2 -iname "*.zip" -exec unzip -o -q "{}" -d android_project \;
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -71,12 +23,14 @@ jobs:
 
       - name: Build Debug APK
         run: |
-          cd "$APP_DIR/android"
+          PROJECT_DIR=$(dirname "$(find android_project -name "settings.gradle*" | head -n 1)")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          cd "$PROJECT_DIR"
           chmod +x gradlew
           ./gradlew assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug
-          path: ${{ env.APP_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
+          name: Gurprasad-Sales-APK
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
