@@ -15,23 +15,23 @@ jobs:
           mkdir -p android_project
           find . -maxdepth 2 -iname "*.zip" -exec unzip -o -q "{}" -d android_project \;
 
-      - name: Patch missing Room dependencies & signing config
+      - name: Patch missing dependencies & signing config
         run: |
           PROJECT_DIR=$(dirname "$(find android_project -name "settings.gradle*" | head -n 1)")
           echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
           APP_GRADLE="$PROJECT_DIR/app/build.gradle.kts"
           
-          # Add AndroidX Room dependencies if missing
-          if ! grep -q "room-runtime" "$APP_GRADLE"; then
-            cat << 'EOF' >> "$APP_GRADLE"
+          # Add Room, Navigation Compose, and Material Icons Extended
+          cat << 'EOF' >> "$APP_GRADLE"
 
           dependencies {
               implementation("androidx.room:room-runtime:2.6.1")
               implementation("androidx.room:room-ktx:2.6.1")
               annotationProcessor("androidx.room:room-compiler:2.6.1")
+              implementation("androidx.navigation:navigation-compose:2.8.5")
+              implementation("androidx.compose.material:material-icons-extended:1.7.6")
           }
           EOF
-          fi
 
           # Remove broken custom debugConfig signing reference if keystore is missing
           sed -i 's/signingConfig = signingConfigs.getByName("debugConfig")//g' "$APP_GRADLE"
