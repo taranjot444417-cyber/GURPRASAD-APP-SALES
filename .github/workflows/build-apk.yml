@@ -15,6 +15,27 @@ jobs:
           mkdir -p android_project
           find . -maxdepth 2 -iname "*.zip" -exec unzip -o -q "{}" -d android_project \;
 
+      - name: Patch missing Room dependencies & signing config
+        run: |
+          PROJECT_DIR=$(dirname "$(find android_project -name "settings.gradle*" | head -n 1)")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          APP_GRADLE="$PROJECT_DIR/app/build.gradle.kts"
+          
+          # Add AndroidX Room dependencies if missing
+          if ! grep -q "room-runtime" "$APP_GRADLE"; then
+            cat << 'EOF' >> "$APP_GRADLE"
+
+          dependencies {
+              implementation("androidx.room:room-runtime:2.6.1")
+              implementation("androidx.room:room-ktx:2.6.1")
+              annotationProcessor("androidx.room:room-compiler:2.6.1")
+          }
+          EOF
+          fi
+
+          # Remove broken custom debugConfig signing reference if keystore is missing
+          sed -i 's/signingConfig = signingConfigs.getByName("debugConfig")//g' "$APP_GRADLE"
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
@@ -26,8 +47,6 @@ jobs:
 
       - name: Build Debug APK
         run: |
-          PROJECT_DIR=$(dirname "$(find android_project -name "settings.gradle*" | head -n 1)")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
           cd "$PROJECT_DIR"
           gradle assembleDebug
 
