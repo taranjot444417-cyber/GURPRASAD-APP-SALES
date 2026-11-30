@@ -10,6 +10,11 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Unzip project file
+        run: |
+          mkdir -p app_source
+          unzip -q "*.zip" -d app_source
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -17,13 +22,19 @@ jobs:
 
       - name: Install dependencies & build web app
         run: |
+          PKG_DIR=$(dirname "$(find app_source -name "package.json" | head -n 1)")
+          echo "APP_DIR=$PKG_DIR" >> $GITHUB_ENV
+          cd "$PKG_DIR"
           npm install
           npm run build
 
       - name: Setup Capacitor & Android
         run: |
+          cd "$APP_DIR"
+          BUILD_DIR="dist"
+          if [ -d "build" ]; then BUILD_DIR="build"; fi
           npm install @capacitor/core @capacitor/cli @capacitor/android
-          npx cap init "Gurprasad Sales" "com.gurprasad.sales" --web-dir=dist
+          npx cap init "Gurprasad Sales" "com.gurprasad.sales" --web-dir="$BUILD_DIR"
           npx cap add android
           npx cap sync android
 
@@ -35,7 +46,7 @@ jobs:
 
       - name: Build Debug APK
         run: |
-          cd android
+          cd "$APP_DIR/android"
           chmod +x gradlew
           ./gradlew assembleDebug
 
@@ -43,4 +54,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: app-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.APP_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
+
